@@ -1,0 +1,6 @@
+.env
+node_modules/
+private/
+SUBMIT.md
+video/work/
+*.log

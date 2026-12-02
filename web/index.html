@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VND Wallet Lens: Solana wallet & token check in plain words</title>
+<meta name="description" content="Paste a Solana wallet or token. VND Wallet Lens explains what you really hold, what you could actually sell, and the risks, in plain words and your own currency. Price data by CoinGecko.">
+<meta property="og:title" content="VND Wallet Lens: know what you really hold">
+<meta property="og:description" content="Solana wallet & token safety check in plain words, priced in your own currency. Price data by CoinGecko.">
+<meta property="og:image" content="og.png">
+<link rel="icon" href="favicon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="favicon.svg" alt="" width="30" height="30"><span>VND Wallet Lens</span></a>
+  <div class="controls">
+    <label class="cur"><span data-t="currency"></span> <select id="cur"></select></label>
+    <button id="lang" class="ghost"></button>
+    <button id="gear" class="ghost" title="Data settings">⚙</button>
+  </div>
+</header>
+<main>
+  <section class="hero">
+    <h1 data-t="tagline"></h1>
+    <p class="sub" data-t="sub"></p>
+    <form id="f" class="search">
+      <input id="addr" autocomplete="off" spellcheck="false">
+      <button id="go" type="submit" data-t="check"></button>
+    </form>
+    <div class="row-actions">
+      <button id="phantom" class="ghost small" type="button">👻 <span data-t="connect"></span></button>
+      <span class="examples"><span data-t="examples"></span>
+        <a href="#" data-ex="ERo5RiMfU5GcuWwmikUr6ZpcCGy79nmMrpmTak6DmDQG" data-t="exWallet"></a> ·
+        <a href="#" data-ex="DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" data-t="exBonk"></a> ·
+        <a href="#" data-ex="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" data-t="exUsdc"></a>
+      </span>
+    </div>
+    <p class="note" data-t="connectNote"></p>
+    <div id="trending" class="trending" hidden></div>
+  </section>
+  <section id="status" class="status" hidden><div class="spinner"></div><span id="stage"></span></section>
+  <section id="err" class="err" hidden></section>
+  <section id="out"></section>
+  <details id="srcbox" class="sources" hidden><summary data-t="sources"></summary><ol id="srclist"></ol></details>
+</main>
+<dialog id="settings">
+  <form method="dialog" class="settings">
+    <h3 data-t="settings"></h3>
+    <label><span data-t="keyMode"></span>
+      <select id="mode"><option value="public" data-t="modePublic"></option><option value="demo" data-t="modeDemo"></option><option value="pro" data-t="modePro"></option><option value="proxy" data-t="modeProxy"></option></select></label>
+    <label>API key <input id="key" type="password" autocomplete="off" placeholder="CG-…"></label>
+    <p class="note" data-t="keyNote"></p>
+    <label><span data-t="rpc"></span> <input id="rpc" autocomplete="off"></label>
+    <menu><button value="cancel" class="ghost">×</button><button id="save" value="ok" data-t="save"></button></menu>
+  </form>
+</dialog>
+<footer>
+  <p class="attrib"><span data-t="attrib"></span> <a href="https://www.coingecko.com/en/api?utm_source=vndwalletlens&utm_medium=referral" target="_blank" rel="noopener">CoinGecko</a> ·
+    <span data-t="attrib2"></span> <a href="https://www.geckoterminal.com?utm_source=vndwalletlens&utm_medium=referral" target="_blank" rel="noopener">GeckoTerminal</a> · Solana JSON-RPC</p>
+  <p class="note" data-t="disclaimer"></p>
+  <p class="note">VND Wallet Lens by VN Data Tools · <a href="https://github.com/phunggiakhanhevn-dot/vnd-wallet-lens" target="_blank" rel="noopener">source</a></p>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

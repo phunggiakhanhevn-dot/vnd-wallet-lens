@@ -1,0 +1,9 @@
+{
+  "name": "vnd-wallet-lens",
+  "version": "0.1.0",
+  "description": "Solana wallet & token check in plain words, priced in VND, gold or your own currency. Built on CoinGecko API + Solana RPC.",
+  "type": "module",
+  "license": "MIT",
+  "scripts": { "start": "node server.mjs", "check": "node cli.mjs", "test": "node --test test/*.test.mjs" },
+  "engines": { "node": ">=18" }
+}
