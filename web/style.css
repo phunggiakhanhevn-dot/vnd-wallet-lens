@@ -57,3 +57,8 @@ html,body{overflow-x:hidden}.sources code,.addrline{word-break:break-all}.nm,.fl
  .hero{padding-top:26px}.card{padding:16px}.whatif input{width:130px}}
 .err small{display:block;margin-top:6px;opacity:.7;font-size:12px}
 #out>*{scroll-margin-top:72px}
+.search input{min-width:0}
+button.ghost{white-space:nowrap}
+@media(max-width:400px){.top{padding:10px}.brand{font-size:15px;gap:6px}.brand img{width:24px;height:24px}.controls{gap:4px}.controls select{max-width:66px;font-size:13px}button.ghost{padding:6px 7px}#go{padding:12px 14px}.search{gap:8px}}
+@media(max-width:365px){.brand{font-size:14px}}
+@media(max-width:340px){.brand span{display:none}}
