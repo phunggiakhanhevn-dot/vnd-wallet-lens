@@ -2,6 +2,12 @@
 
 **Your Solana wallet in đồng, gold and plain words.**
 
+[**▶ Try it live: vnd-wallet-lens.surge.sh**](https://vnd-wallet-lens.surge.sh) · [Demo video (2 min)](https://vnd-wallet-lens.surge.sh/demo.mp4) · Data by [CoinGecko API](https://www.coingecko.com/en/api) · Built on Solana
+
+![VND Wallet Lens: a wallet that trackers value at ₫2.26 trillion, of which about ₫13 thousand is realistically sellable](screenshots/00-hero.png)
+
+![The 7-second version: paper value vs. what you could really sell](docs/demo.gif)
+
 Paste any Solana wallet or token address. VND Wallet Lens reads the wallet straight from Solana, checks every token against CoinGecko market data, and tells you in plain Vietnamese or English:
 
 - **What you really hold**, priced in VND (or USD, EUR, PHP, NGN, IDR… or *lượng* of gold).
@@ -13,14 +19,27 @@ Paste any Solana wallet or token address. VND Wallet Lens reads the wallet strai
 
 Built for people who are new to crypto. In Vietnam many people now get "free" tokens in their wallets, or a link from a friend in a chat group, and can't tell a real coin from a trap. No wallet connection or signature is needed. The optional Phantom button only reads your public address.
 
-> **Live:** https://vnd-wallet-lens.surge.sh · **Demo video (1:47):** https://vnd-wallet-lens.surge.sh/demo.mp4 (also in [Releases](https://github.com/phunggiakhanhevn-dot/vnd-wallet-lens/releases))
+> **Live:** https://vnd-wallet-lens.surge.sh · **Demo video (2 min):** https://vnd-wallet-lens.surge.sh/demo.mp4 (also in [Releases](https://github.com/phunggiakhanhevn-dot/vnd-wallet-lens/releases))
 > Built from scratch for the Long Tail hackathon (Coingecko API × Superteam, Dec 2026). All code was written from 1 Dec 2026.
 
-| Home + trending | Wallet health (Vietnamese) |
+**Try these in 10 seconds** (all public addresses, no wallet needed):
+
+| What you'll see | Paste this |
 |---|---|
-| ![home](screenshots/01-home.png) | ![wallet](screenshots/02-wallet-vi.png) |
-| **Check before you buy: a 1-hour-old token** | **USDC: why "issuer can freeze" is normal here** |
-| ![new token](screenshots/03-token-new.png) | ![usdc](screenshots/04-usdc.png) |
+| A wallet "worth" ₫2.26 trillion on paper with almost nothing sellable, 345 no-market airdrops | `ERo5RiMfU5GcuWwmikUr6ZpcCGy79nmMrpmTak6DmDQG` |
+| Token-2022 traps (permanent delegate, pausable, freeze) + wallet profit & loss | `6Y5urCe3W7CEt2PbbAQFhqoXxeZAKMtBHvNsNh2v5G7y` |
+| 151 empty token accounts holding ~0.29 SOL you can take back | `5MfuqNSawthUL1qdJJTN8DauQvJYSUkuuZuySXuVc6Tz` |
+| Why "issuer can freeze" is normal for USDC | `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` |
+
+Or tap any token under **Trending on Solana now** to check it before you buy. (Live data: numbers change with the market.)
+
+| Paper value vs. really sellable | Check before you buy |
+|---|---|
+| ![wallet](screenshots/02-wallet.png) | ![new token](screenshots/03-token-new.png) |
+| **Token-2022 traps + your profit & loss** | **SOL you can take back (rent)** |
+| ![token-2022](screenshots/06-token2022-pnl.png) | ![rent](screenshots/05-rent.png) |
+| **USDC: context, not alarm** | **In Vietnamese, on any phone** |
+| ![usdc](screenshots/04-usdc.png) | <img src="screenshots/07-phone-vi.png" width="300" alt="phone, Vietnamese"> |
 
 ## Run it
 
@@ -34,7 +53,7 @@ node server.mjs               # → http://localhost:8787
 
 - **With a key** (recommended): put `COINGECKO_API_KEY` in `.env`, with `COINGECKO_PLAN=pro` for a paid or hackathon Analyst key, or `demo` for a free Demo key. The local server proxies CoinGecko, so the key never reaches the browser. With a paid key the app also reads **Top Token Holders** (biggest single holder %).
 - **Without a key**: it still works. It falls back to CoinGecko's public REST endpoints and the public GeckoTerminal endpoints, which serve the same on-chain data family. It is rate-limited, so a big wallet takes a minute.
-- **Hosted static site**: the live demo on Surge talks to a small Cloudflare Worker (`https://vnd-wallet-lens-api.vndatatools.workers.dev`, source in `deploy/cloudflare-worker.js`). The worker keeps the CoinGecko key server-side, allow-lists only the endpoints this app uses, rate-limits by IP (90 requests/minute), caches CoinGecko responses for 60 s, and proxies read-only Solana RPC (`getBalance`, `getTokenAccountsByOwner`, `getMultipleAccounts`, `getAccountInfo`) with public RPC fallbacks. If those RPCs refuse a wallet scan, the app falls back to CoinGecko `/onchain/wallets/{address}/balances`.
+- **Hosted static site**: the live demo on Surge talks to a small Cloudflare Worker (`https://vnd-wallet-lens-api.vndatatools.workers.dev`, source in `deploy/cloudflare-worker.js`). The worker keeps the CoinGecko key server-side, allow-lists only the endpoints this app uses, rate-limits by IP (90 requests/minute), caches CoinGecko responses for 60 s, and proxies read-only Solana RPC (`getBalance`, `getTokenAccountsByOwner`, `getMultipleAccounts`, `getAccountInfo`). It races several free public RPCs and takes the first good answer (indexed wallet scans go to the ones that serve them), retries with jitter, and caches results for 20–60 s, so a typical wallet check finishes in a few seconds. If the Token-2022 scan is refused, the app fills it in from CoinGecko `/onchain/wallets/{address}/balances`; if every RPC refuses, holdings come entirely from that endpoint.
 - **Static hosting**: `web/` is plain HTML + ES modules with no build step. Serve it anywhere. In the ⚙ settings a user can paste their own key; it is stored only in their browser's localStorage.
 
 CLI (the same engine, handy for judges and scripts):
@@ -90,7 +109,11 @@ web/index.html, app.js, style.css, i18n.js   static app (EN + VI)
 web/core.js                                   engine: CoinGecko client, Solana RPC, rules (browser + Node)
 server.mjs                                    optional local server: static files + key-hiding proxy
 cli.mjs                                       command-line checker
+deploy/cloudflare-worker.js                   hosted API proxy (key stays server-side, endpoint allow-list, RPC racing + cache)
 test/                                         rule tests (node --test)
+video/v2/                                     how the demo video is made from real screenshots of the live app
 ```
 
 Information only, not financial advice. MIT licence. Made by VN Data Tools.
+
+The app ships a subset of the [Inter](https://github.com/rsms/inter) typeface (SIL Open Font License 1.1, see `web/inter-LICENSE.txt`) so Vietnamese diacritics render the same on every device.

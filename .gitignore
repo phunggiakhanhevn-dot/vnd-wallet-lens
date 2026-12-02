@@ -9,3 +9,9 @@ web/.surge/
 web/demo.mp4
 video/*.mp4
 deploy/node_modules/
+video/qa_old/
+video/v2/cap/
+video/v2/tmp/
+video/v2/qa_*.png
+video/v2/v_*.png
+__pycache__/

@@ -35,18 +35,23 @@ export function makeCoinGecko({ mode = 'public', key = '', proxyBase = '', proxy
     const qs = q.toString();
     return base + path + (qs ? '?' + qs : '');
   }
+  // Spacing is enforced between request *starts*; with a key (proxy/pro) requests then run in parallel,
+  // so one slow endpoint (e.g. wallet PnL) does not hold up the rest.
+  const parallel = plan === 'pro' || mode === 'pro';
+  async function slot() {
+    const at = Math.max(Date.now(), last + gap); last = at;
+    const wait = at - Date.now(); if (wait > 0) await sleep(wait);
+  }
   async function get(path, query = {}, { optional = false } = {}) {
     const run = async () => {
       for (let attempt = 0; attempt < 5; attempt++) {
-        const wait = last + gap - Date.now();
-        if (wait > 0) await sleep(wait);
-        last = Date.now();
+        await slot();
         const u = url(path, query);
         let res;
         try { res = await fetch(u, { headers: { accept: 'application/json' } }); }
         // browsers see a 429 without CORS headers as a network error, so back off the same way
-        catch (e) { if (attempt < 4) { await sleep(5000 * (attempt + 1)); continue; } if (optional) return null; throw e; }
-        if (res.status === 429) { await sleep(5000 * (attempt + 1)); continue; }
+        catch (e) { if (attempt < 4) { await sleep((parallel ? 1200 : 5000) * (attempt + 1)); continue; } if (optional) return null; throw e; }
+        if (res.status === 429) { await sleep((parallel ? 1500 : 5000) * (attempt + 1)); continue; }
         const safeUrl = u.replace(/(x_cg_(?:pro|demo)_api_key=)[^&]+/, '$1***');
         log({ path, url: safeUrl, status: res.status, at: new Date().toISOString() });
         if (!res.ok) { if (optional) return null; throw new Error(`CoinGecko ${res.status} on ${path}`); }
@@ -55,6 +60,7 @@ export function makeCoinGecko({ mode = 'public', key = '', proxyBase = '', proxy
       if (optional) return null;
       throw new Error(`CoinGecko rate limit on ${path}`);
     };
+    if (parallel) return run();
     const p = chain.then(run, run);
     chain = p.catch(() => {});
     return p;
@@ -66,10 +72,12 @@ export function makeCoinGecko({ mode = 'public', key = '', proxyBase = '', proxy
 export function makeSolana(rpcUrl = DEFAULT_RPC, log = () => {}) {
   let id = 0;
   async function rpc(method, params) {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const res = await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
-      if (res.status === 429) { await sleep(1500 * (attempt + 1)); continue; }
+    for (let attempt = 0; attempt < 3; attempt++) {
+      let res;
+      try { res = await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) }); }
+      catch (e) { await sleep(1200 * (attempt + 1)); continue; }
+      if (res.status === 429 || res.status === 403 || res.status >= 500) { await sleep(1200 * (attempt + 1)); continue; }
       const j = await res.json();
       log({ path: `solana:${method}`, url: rpcUrl, status: res.status, at: new Date().toISOString() });
       if (j.error) throw new Error(`Solana RPC ${method}: ${j.error.message}`);
@@ -113,11 +121,12 @@ export async function getHoldingsCg(cg, owner) {
 }
 
 export async function getHoldings(sol, owner) {
-  const [bal, a, b] = await Promise.all([
+  const [bal, a, b2] = await Promise.all([
     sol.rpc('getBalance', [owner]),
     sol.rpc('getTokenAccountsByOwner', [owner, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed' }]),
-    sol.rpc('getTokenAccountsByOwner', [owner, { programId: TOKEN_2022 }, { encoding: 'jsonParsed' }]),
+    sol.rpc('getTokenAccountsByOwner', [owner, { programId: TOKEN_2022 }, { encoding: 'jsonParsed' }]).catch(() => null),
   ]);
+  const partial = !b2; const b = b2 || { value: [] };
   const byMint = new Map();
   const empty = [];
   for (const [prog, list] of [[TOKEN_PROGRAM, a.value], [TOKEN_2022, b.value]]) {
@@ -131,16 +140,18 @@ export async function getHoldings(sol, owner) {
       byMint.set(info.mint, cur);
     }
   }
-  return { solLamports: bal.value, tokens: [...byMint.values()], emptyAccounts: empty };
+  return { solLamports: bal.value, tokens: [...byMint.values()], emptyAccounts: empty, partial };
 }
 
 // On-chain mint facts: authorities + Token-2022 extensions that matter to a holder.
 export async function getMints(sol, mints) {
   const out = {};
-  for (let i = 0; i < mints.length; i += 100) {
-    const chunk = mints.slice(i, i + 100);
-    const r = await sol.rpc('getMultipleAccounts', [chunk, { encoding: 'jsonParsed' }]);
-    r.value.forEach((v, k) => {
+  // 50 per call: the most common public RPC limit for getMultipleAccounts
+  const chunks = [];
+  for (let i = 0; i < mints.length; i += 50) chunks.push(mints.slice(i, i + 50));
+  const results = await Promise.all(chunks.map((chunk) => sol.rpc('getMultipleAccounts', [chunk, { encoding: 'jsonParsed' }])));
+  chunks.forEach((chunk, ci) => {
+    results[ci].value.forEach((v, k) => {
       const m = chunk[k];
       const info = v?.data?.parsed?.info;
       if (!info) { out[m] = null; return; }
@@ -157,7 +168,7 @@ export async function getMints(sol, mints) {
         metadataName: ext.tokenMetadata?.name || null, metadataSymbol: ext.tokenMetadata?.symbol || null,
       };
     });
-  }
+  });
   return out;
 }
 
@@ -282,8 +293,16 @@ export function assess({ mint, onchain, market, info, topHolder, positionUsd = n
 // progress(stage, detail) lets the UI show what's happening.
 export async function checkWallet({ cg, sol, owner, maxInfo = 12, progress = () => {} }) {
   progress('rpc');
+  const pnlP = cg.paid ? getWalletPnl(cg, owner).catch(() => null) : Promise.resolve(null);
   let h;
-  try { h = await getHoldings(sol, owner); }
+  try {
+    h = await getHoldings(sol, owner);
+    if (h.partial && cg.paid) {
+      const c = await getHoldingsCg(cg, owner).catch(() => null);
+      const have = new Set(h.tokens.map((t) => t.mint));
+      for (const t of c?.tokens || []) if (!have.has(t.mint)) h.tokens.push({ ...t, program: TOKEN_2022 });
+    }
+  }
   catch (e) {
     if (!cg.paid) throw e;
     progress('rpc', { n: 0 });
@@ -306,13 +325,18 @@ export async function checkWallet({ cg, sol, owner, maxInfo = 12, progress = () 
   rows.sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
   // deeper per-token checks for the biggest priced holdings (rate-limit friendly)
   let pnl = null;
-  if (cg.paid) { progress('pnl'); pnl = await getWalletPnl(cg, owner); if (pnl) for (const r of rows) r.pnl = pnl.byMint[r.native ? '11111111111111111111111111111111' : r.mint] || null; }
+  if (cg.paid) { progress('pnl'); pnl = await pnlP; if (pnl) for (const r of rows) r.pnl = pnl.byMint[r.native ? '11111111111111111111111111111111' : r.mint] || null; }
   const deep = rows.filter((r) => !r.native && r.valueUsd != null).slice(0, maxInfo);
   let i = 0;
-  for (const r of deep) {
+  if (cg.paid) {
+    progress('info', { i: 0, n: deep.length, symbol: deep.map((r) => r.market?.symbol).filter(Boolean).slice(0, 3).join(', ') });
+    await Promise.all(deep.map(async (r) => {
+      [r.info, r.topHolder] = await Promise.all([getTokenInfo(cg, r.mint), getTopHolder(cg, r.mint)]);
+      progress('info', { i: ++i, n: deep.length, symbol: r.market?.symbol });
+    }));
+  } else for (const r of deep) {
     progress('info', { i: ++i, n: deep.length, symbol: r.market?.symbol });
     r.info = await getTokenInfo(cg, r.mint);
-    if (cg.paid) r.topHolder = await getTopHolder(cg, r.mint);
   }
   for (const r of rows) r.check = assess({ mint: r.mint, onchain: r.onchain, market: r.market, info: r.info, topHolder: r.topHolder, positionUsd: r.valueUsd });
   const totalUsd = rows.reduce((s, r) => s + (r.valueUsd || 0), 0);
@@ -333,10 +357,8 @@ export async function checkToken({ cg, sol, mint, progress = () => {} }) {
   progress('mints', { n: 1 });
   const [onchain, fx] = await Promise.all([getMints(sol, [mint]), getFx(cg)]);
   progress('markets', { n: 1 });
-  const market = (await getMarkets(cg, [mint]))[mint] || null;
-  progress('info', { i: 1, n: 1, symbol: market?.symbol });
-  const info = await getTokenInfo(cg, mint);
-  const topHolder = cg.paid ? await getTopHolder(cg, mint) : null;
+  const [markets, info, topHolder] = await Promise.all([getMarkets(cg, [mint]), getTokenInfo(cg, mint), cg.paid ? getTopHolder(cg, mint) : null]);
+  const market = markets[mint] || null;
   const row = { mint, market, onchain: onchain[mint], info, topHolder };
   row.check = assess({ mint, onchain: row.onchain, market, info, topHolder });
   return { kind: 'token', row, fx, at: new Date().toISOString() };

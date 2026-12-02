@@ -9,7 +9,8 @@ let cur = params.get('cur') || store.get('cur', 'vnd');
 let last = null; let calls = []; const memo = new Map(); let proxyInfo = null; // memo: address → { at, result } (5-minute in-page cache)
 const CURS = ['vnd', 'usd', 'eur', 'gbp', 'jpy', 'krw', 'cny', 'inr', 'idr', 'thb', 'php', 'myr', 'sgd', 'ngn', 'brl', 'try', 'luong', 'xau'];
 
-const t = (k, vars = {}) => (T[lang][k] ?? T.en[k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? '');
+// {n} inserts a value; {n|one|many} picks the singular or plural word for it
+const t = (k, vars = {}) => (T[lang][k] ?? T.en[k] ?? k).replace(/\{(\w+)\|([^|}]*)\|([^}]*)\}/g, (_, v, one, many) => (Number(vars[v]) === 1 ? one : many)).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? '');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function money(usd, opts = {}, c = cur) {
@@ -74,21 +75,29 @@ async function run(address) {
   const { cg, sol } = clients();
   try {
     const hit = memo.get(address);
-    if (hit && Date.now() - hit.at < 300000) { last = hit.result; render(); return; }
+    if (hit && Date.now() - hit.at < 300000) { last = hit.result; render(); reveal(); return; }
     progress('rpc');
     const c = await classify(sol, address);
     if (c.kind === 'other') throw new Error(t('err_other'));
     last = c.kind === 'token' ? await checkToken({ cg, sol, mint: address, progress }) : await checkWallet({ cg, sol, owner: address, progress });
     last.cg = cg; memo.set(address, { at: Date.now(), result: last });
-    render();
-  } catch (e) { $('#err').textContent = /Solana RPC/.test(e.message) ? `${e.message}. ${t('err_rpc')}` : e.message; $('#err').hidden = false; }
+    render(); reveal();
+  } catch (e) {
+    if (/Solana RPC/.test(e.message)) { $('#err').textContent = t('err_rpc'); const d = document.createElement('small'); d.textContent = e.message; $('#err').append(d); }
+    else $('#err').textContent = e.message;
+    $('#err').hidden = false;
+  }
   finally { $('#status').hidden = true; $('#go').disabled = false; }
 }
+
+// on phones the result starts below the fold: bring it into view
+function reveal() { if (innerWidth < 700) setTimeout(() => $('#out').firstElementChild?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); }
 
 function render() {
   if (!last) return;
   $('#out').innerHTML = last.kind === 'token' ? renderToken(last.row) : renderWallet(last);
   wire();
+
 }
 
 function renderWallet(r) {
@@ -186,9 +195,14 @@ function wire() {
   }
 }
 
+let trendList = [];
 async function loadTrending() {
   const { cg } = clients();
-  const list = await getTrending(cg).catch(() => []);
+  trendList = await getTrending(cg).catch(() => []);
+  renderTrending();
+}
+function renderTrending() {
+  const list = trendList;
   if (!list.length) return;
   const el = $('#trending'); el.hidden = false;
   el.innerHTML = `<span class="label">${t('trending')}</span> ` + list.map((x) => {
@@ -201,7 +215,7 @@ async function loadTrending() {
 // ---- UI wiring
 $('#f').addEventListener('submit', (e) => { e.preventDefault(); run($('#addr').value); });
 document.querySelectorAll('[data-ex]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); run(a.dataset.ex); }));
-$('#lang').addEventListener('click', () => { lang = lang === 'vi' ? 'en' : 'vi'; store.set('lang', lang); applyStatic(); render(); });
+$('#lang').addEventListener('click', () => { lang = lang === 'vi' ? 'en' : 'vi'; store.set('lang', lang); applyStatic(); renderTrending(); render(); });
 $('#cur').addEventListener('change', (e) => { cur = e.target.value; store.set('cur', cur); render(); });
 $('#phantom').addEventListener('click', async () => {
   const p = window.phantom?.solana || window.solana;

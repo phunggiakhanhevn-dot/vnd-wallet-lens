@@ -28,6 +28,7 @@ function cors(req, res) {
   h.set('access-control-allow-methods', 'GET,POST,OPTIONS');
   h.set('access-control-allow-headers', 'content-type');
   h.set('vary', 'Origin');
+  h.set('access-control-expose-headers', 'x-upstream');
   return new Response(res.body, { status: res.status, headers: h });
 }
 const json = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { 'content-type': 'application/json' } });
@@ -77,37 +78,62 @@ function rpcOk(body) {
 }
 
 
-const PUBLIC_RPCS = [
-  'https://api.mainnet-beta.solana.com',
-  'https://solana-rpc.publicnode.com',
-  'https://1rpc.io/sol',
-  'https://solana.api.pocket.network',
-  'https://endpoints.omniatech.io/v1/sol/mainnet/public',
-  'https://solana.leorpc.com/?api_key=FREE',
-];
+// Public RPCs. Indexed scans (getTokenAccountsByOwner) are only served free by api.mainnet-beta,
+// which rate-limits per egress IP, so we retry it a few times with jitter. Plain account reads go to
+// publicnode first (fast, ~50 ms) to save mainnet-beta's budget for the scans.
+const MAINNET = 'https://api.mainnet-beta.solana.com';
+const POCKET = 'https://solana.api.pocket.network';
+const FAST_RPCS = ['https://solana-rpc.publicnode.com', 'https://solana.api.pocket.network'];
+const REFUSE = /blocked|forbidden|unauthorized|api key|personal token|excluded from account|not available|paid plan|upgrade|missing or invalid|internal json-rpc|too many requests|rate limit|will not serve/i;
+const RPC_TTL = { getTokenAccountsByOwner: 30, getBalance: 20, getAccountInfo: 60, getMultipleAccounts: 60 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function tryRpc(url, body) {
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+    const text = await r.text();
+    if (!r.ok) return { ok: false, status: r.status, text };
+    let j; try { j = JSON.parse(text); } catch { return { ok: false, status: 502, text }; }
+    const errs = (Array.isArray(j) ? j : [j]).map((x) => x && x.error).filter(Boolean);
+    if (errs.some((e) => REFUSE.test(String(e.message || e.data || '')))) return { ok: false, status: 429, text };
+    return { ok: true, status: r.status, text, j };
+  } catch (e) { return { ok: false, status: 502, text: JSON.stringify({ jsonrpc: '2.0', error: { code: 502, message: String(e) }, id: null }) }; }
+}
+// Race a few upstreams and take the first good answer; fall back to slower rounds with jitter.
+async function race(urls, body) {
+  const tries = urls.map((url) => tryRpc(url, body).then((r) => (r.ok ? { ...r, up: new URL(url).host } : Promise.reject(r))));
+  try { return await Promise.any(tries); }
+  catch (e) { const errs = e.errors || []; return errs[errs.length - 1] || { ok: false, status: 502, text: '' }; }
+}
 async function solanaRpc(body, env) {
-  const list = [env.SOLANA_RPC_URL, ...PUBLIC_RPCS].filter(Boolean);
-  const seen = new Set();
-  let last = json({ jsonrpc: '2.0', error: { code: 502, message: 'no available Solana RPC' }, id: null }, 502);
-  for (const url of list) {
-    if (seen.has(url)) continue; seen.add(url);
-    try {
-      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body });
-      const text = await r.text();
-      if ([401, 403, 429, 502, 503].includes(r.status)) {
-        last = new Response(text, { status: r.status, headers: { 'content-type': 'application/json' } });
-        continue;
-      }
-      let j; try { j = JSON.parse(text); } catch { last = new Response(text, { status: r.status, headers: { 'content-type': 'application/json' } }); continue; }
-      const msg = (j.error && (j.error.message || j.error.data || '')) + '';
-      if (j.error && /blocked|forbidden|unauthorized|api key|personal token|excluded from account|not available|paid plan|upgrade|missing or invalid|internal json-rpc|too many requests|rate limit|will not serve/i.test(msg)) {
-        last = new Response(text, { status: r.status || 200, headers: { 'content-type': 'application/json' } });
-        continue;
-      }
-      return new Response(text, { status: r.status, headers: { 'content-type': 'application/json' } });
-    } catch { continue; }
+  const calls = JSON.parse(body); const list1 = Array.isArray(calls) ? calls : [calls];
+  const indexed = list1.some((c) => c.method === 'getTokenAccountsByOwner');
+  const own = env.SOLANA_RPC_URL ? [env.SOLANA_RPC_URL] : [];
+  const rounds = indexed
+    ? [[...own, POCKET, POCKET, MAINNET], [POCKET, POCKET, MAINNET], [POCKET, POCKET], [POCKET, POCKET, MAINNET]]
+    : [[...own, ...FAST_RPCS, POCKET], [POCKET, POCKET, MAINNET], [POCKET, POCKET]];
+  let last = { status: 502, text: JSON.stringify({ jsonrpc: '2.0', error: { code: 502, message: 'no available Solana RPC' }, id: null }) };
+  for (let i = 0; i < rounds.length; i++) {
+    if (i > 0) await sleep(150 + Math.random() * 250 * i);
+    const r = await race(rounds[i], body);
+    if (r.ok) return { ok: true, text: r.text, status: r.status, up: r.up, tries: i + 1 };
+    last = r;
   }
-  return last;
+  return { ok: false, text: last.text || '{}', status: !last.status || last.status === 200 ? 502 : last.status, up: 'none', tries: rounds.length };
+}
+async function cachedRpc(body, env, ctx) {
+  const calls = JSON.parse(body); const one = !Array.isArray(calls) ? calls : null;
+  const ttl = one ? RPC_TTL[one.method] : 0;
+  let ck = null;
+  if (ttl) {
+    const key = JSON.stringify([one.method, one.params]);
+    const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    ck = new Request('https://vnd-wallet-lens-api.internal/rpc/' + hash);
+    const hit = await caches.default.match(ck);
+    if (hit) { const j = await hit.json(); j.id = one.id; const res = json(j); res.headers.set('x-upstream', 'cache'); return res; }
+  }
+  const r = await solanaRpc(body, env);
+  if (r.ok && ck) ctx.waitUntil(caches.default.put(ck, new Response(r.text, { headers: { 'content-type': 'application/json', 'cache-control': 'max-age=' + ttl } })));
+  return new Response(r.text, { status: r.status, headers: { 'content-type': 'application/json', 'x-upstream': r.up + '#' + r.tries } });
 }
 
 export default {
@@ -143,10 +169,10 @@ export default {
     if (u.pathname === '/rpc' && req.method === 'POST') {
       const body = await req.text();
       if (!rpcOk(body)) return cors(req, json({ error: 'method or params not allowed' }, 403));
-      const r = await solanaRpc(body, env);
+      const r = await cachedRpc(body, env, ctx);
       return cors(req, r);
     }
 
-    return cors(req, json({ ok: true, app: 'vnd-wallet-lens-api' }));
+    return cors(req, json({ ok: true, app: 'vnd-wallet-lens-api', health: '/api/config' }));
   },
 };

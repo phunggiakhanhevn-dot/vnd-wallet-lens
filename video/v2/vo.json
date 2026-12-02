@@ -1,0 +1,54 @@
+[
+ {
+  "id": "hook",
+  "text": "Your wallet app says this wallet holds over two trillion dong. But how much of it could you actually sell? About thirteen thousand."
+ },
+ {
+  "id": "title",
+  "text": "This is VND Wallet Lens: your Solana wallet, explained in dong, gold, and plain words."
+ },
+ {
+  "id": "home",
+  "text": "Built for the millions of Vietnamese who are new to crypto. In Vietnamese or English, priced in dong, gold, or sixty other currencies."
+ },
+ {
+  "id": "paste",
+  "text": "Paste any public address. No wallet connection, no signature. It reads every token account straight from Solana, and prices each token with the CoinGecko API."
+ },
+ {
+  "id": "sellable",
+  "text": "Trackers multiply your balance by the last price. We compare every position with the money actually in its pools. So you see what trackers would show, next to what you could realistically sell."
+ },
+ {
+  "id": "risk",
+  "text": "Every token gets a traffic light and one plain sentence per reason. A ten percent transfer fee, read from the Token-2022 mint on chain. Thin liquidity, from CoinGecko on-chain data. Every fact is tagged with its source."
+ },
+ {
+  "id": "spam",
+  "text": "Hundreds of airdropped tokens with no market are folded away, with a warning never to click their links."
+ },
+ {
+  "id": "pnl",
+  "text": "On the CoinGecko Analyst plan, it also reads profit and loss: what you locked in, what's only on paper, and your average buy price. And it catches Token-2022 traps, like a permanent delegate that can move tokens out of your wallet."
+ },
+ {
+  "id": "rent",
+  "text": "It even finds money you can take back. Here, one hundred fifty-one empty token accounts are holding point two nine SOL of rent."
+ },
+ {
+  "id": "buy",
+  "text": "Before you buy, check the token. Tap something trending on Solana right now. This pool is less than a day old, with a thin market. Type what you plan to spend, in dong, and see how big it is next to the pools."
+ },
+ {
+  "id": "usdc",
+  "text": "Context matters. USDC can be frozen by its issuer. That's normal for a regulated stablecoin, so it's shown as information, not a warning."
+ },
+ {
+  "id": "gold",
+  "text": "Count it all in taels of gold, switch to Vietnamese, and trace every number back to the CoinGecko or Solana call behind it."
+ },
+ {
+  "id": "outro",
+  "text": "VND Wallet Lens. Live now, open source, and free to use. Data by CoinGecko, built on Solana."
+ }
+]
