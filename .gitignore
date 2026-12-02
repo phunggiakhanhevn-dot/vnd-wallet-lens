@@ -8,3 +8,4 @@ video/work/
 web/.surge/
 web/demo.mp4
 video/*.mp4
+deploy/node_modules/

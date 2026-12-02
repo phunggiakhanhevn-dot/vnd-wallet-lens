@@ -90,6 +90,28 @@ export async function classify(sol, address) {
   return { kind: 'other', owner: v.owner };
 }
 
+
+// Analyst plan: holdings from CoinGecko when public Solana RPCs refuse wallet scans from cloud IPs.
+export async function getHoldingsCg(cg, owner) {
+  const rows = []; let page = 1; let native = null;
+  for (;;) {
+    const j = await cg.get(`/onchain/wallets/${owner}/balances`, { networks: 'solana', page: String(page), per_page: '100' }, { optional: true });
+    const a = j?.data?.attributes; if (!a) break;
+    for (const b of a.balances || []) {
+      const amount = b.balance != null ? Number(b.balance) : (Number(b.balance_raw || 0) / 10 ** (b.decimals || 0));
+      if (b.token_type === 'native' || b.address === '11111111111111111111111111111111') {
+        native = { solLamports: Math.round(amount * 1e9), priceUsd: num(b.price_usd), change24h: num(b.h24_price_change_percentage) };
+        continue;
+      }
+      if (!amount) continue;
+      rows.push({ mint: b.address, amount, decimals: b.decimals, program: TOKEN_PROGRAM, accounts: 1 });
+    }
+    if ((a.balances || []).length < 100) break;
+    page += 1; if (page > 20) break;
+  }
+  return { solLamports: native?.solLamports ?? 0, tokens: rows, emptyAccounts: [], fromCoinGecko: true, nativePx: native };
+}
+
 export async function getHoldings(sol, owner) {
   const [bal, a, b] = await Promise.all([
     sol.rpc('getBalance', [owner]),
@@ -260,7 +282,14 @@ export function assess({ mint, onchain, market, info, topHolder, positionUsd = n
 // progress(stage, detail) lets the UI show what's happening.
 export async function checkWallet({ cg, sol, owner, maxInfo = 12, progress = () => {} }) {
   progress('rpc');
-  const h = await getHoldings(sol, owner);
+  let h;
+  try { h = await getHoldings(sol, owner); }
+  catch (e) {
+    if (!cg.paid) throw e;
+    progress('rpc', { n: 0 });
+    h = await getHoldingsCg(cg, owner);
+    if (!h.tokens.length && !h.solLamports) throw e;
+  }
   const mints = h.tokens.map((t) => t.mint);
   progress('mints', { n: mints.length });
   const [onchain, fx, solPx] = await Promise.all([getMints(sol, mints), getFx(cg), getSolPrice(cg)]);
