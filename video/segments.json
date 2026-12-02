@@ -1,0 +1,30 @@
+[
+ {
+  "id": "intro",
+  "text": "Millions of people in Vietnam are new to crypto. Their wallets fill up with free airdropped tokens, and wallet apps show huge balances they can never actually sell. VND Wallet Lens explains a Solana wallet in Vietnamese \u0111\u1ed3ng, gold, and plain words."
+ },
+ {
+  "id": "wallet",
+  "text": "Paste any public Solana address. No wallet connection and no signature. The app reads every token account straight from Solana, then prices each token with the CoinGecko API. This public wallet looks like it holds two trillion \u0111\u1ed3ng. But almost all of it sits in tokens with a few thousand dollars of liquidity. Realistically sellable: about twelve thousand \u0111\u1ed3ng."
+ },
+ {
+  "id": "flags",
+  "text": "Every token gets a traffic light and one plain sentence per reason. A ten percent transfer fee, read from the Token 2022 mint on chain. Liquidity, pool age and trust score from CoinGecko on-chain data. Hundreds of tokens with no market at all are folded away, with a warning not to click their links."
+ },
+ {
+  "id": "token",
+  "text": "Before you buy, check the token. Tap something trending on Solana right now. This coin is less than a day old, with a thin market. Type how much you want to spend in \u0111\u1ed3ng, and see how big that is next to the money in its pools."
+ },
+ {
+  "id": "usdc",
+  "text": "Context matters. USDC can be frozen by its issuer. For a regulated stablecoin that is normal, so it is shown as information, not a warning. For a small meme coin the same fact is a red flag."
+ },
+ {
+  "id": "pnl",
+  "text": "With the CoinGecko Analyst plan the app also reads wallet profit and loss and top holders. You see what you already locked in, what is only on paper, and your average buy price for each token. Switch to English, or count it all in l\u01b0\u1ee3ng of gold."
+ },
+ {
+  "id": "outro",
+  "text": "Every number is traceable: the page lists each CoinGecko and Solana call it made. Open source, runs with one command, and live now at vnd wallet lens dot surge dot s h. Data by CoinGecko."
+ }
+]

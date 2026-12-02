@@ -13,7 +13,7 @@ Paste any Solana wallet or token address. VND Wallet Lens reads the wallet strai
 
 Built for people who are new to crypto. In Vietnam many people now get "free" tokens in their wallets, or a link from a friend in a chat group, and can't tell a real coin from a trap. No wallet connection or signature is needed. The optional Phantom button only reads your public address.
 
-> Live demo: https://vnd-wallet-lens.surge.sh · Demo video: see the submission / Releases
+> **Live:** https://vnd-wallet-lens.surge.sh · **Demo video (1:47):** https://vnd-wallet-lens.surge.sh/demo.mp4 (also in [Releases](https://github.com/phunggiakhanhevn-dot/vnd-wallet-lens/releases))
 > Built from scratch for the Long Tail hackathon (Coingecko API × Superteam, Dec 2026). All code was written from 1 Dec 2026.
 
 | Home + trending | Wallet health (Vietnamese) |
@@ -34,6 +34,7 @@ node server.mjs               # → http://localhost:8787
 
 - **With a key** (recommended): put `COINGECKO_API_KEY` in `.env`, with `COINGECKO_PLAN=pro` for a paid or hackathon Analyst key, or `demo` for a free Demo key. The local server proxies CoinGecko, so the key never reaches the browser. With a paid key the app also reads **Top Token Holders** (biggest single holder %).
 - **Without a key**: it still works. It falls back to CoinGecko's public REST endpoints and the public GeckoTerminal endpoints, which serve the same on-chain data family. It is rate-limited, so a big wallet takes a minute.
+- **Hosted static site**: public Solana RPCs refuse browser requests for wallet scans (`getTokenAccountsByOwner`), so the static site does token checks directly from the browser, and does wallet scans through a small API proxy (`deploy/cloudflare-worker.js`: CoinGecko path allow-list, 60 s cache, read-only RPC method allow-list) when `web/config.js` points at one.
 - **Static hosting**: `web/` is plain HTML + ES modules with no build step. Serve it anywhere. In the ⚙ settings a user can paste their own key; it is stored only in their browser's localStorage.
 
 CLI (the same engine, handy for judges and scripts):
@@ -54,6 +55,7 @@ CoinGecko data drives every verdict and every number in local currency.
 | Price, liquidity (total reserve), 24h volume, market cap/FDV and the token's main pool for up to 30 tokens per call | `GET /onchain/networks/solana/tokens/multi/{addresses}?include=top_pools` |
 | Pool age, 24h buys vs sells, 24h price change (from the included top pools) | same call |
 | Holder count, top-10 concentration, honeypot flag, GeckoTerminal trust score, verified info | `GET /onchain/networks/solana/tokens/{address}/info` |
+| Wallet profit & loss: realized, unrealized, average buy price per token (Analyst plan and above) | `GET /onchain/wallets/{address}/pnl?networks=solana` |
 | Biggest single holder % (Analyst plan and above) | `GET /onchain/networks/solana/tokens/{address}/top_holders` |
 | "Trending on Solana now · check before you buy" | `GET /onchain/networks/solana/trending_pools?duration=1h` |
 | VND / 60+ fiat currencies and gold (XAU → lượng) conversion | `GET /exchange_rates` |

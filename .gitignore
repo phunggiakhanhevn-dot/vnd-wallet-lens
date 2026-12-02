@@ -5,3 +5,6 @@ SUBMIT.md
 video/work/
 *.log
 .coingecko_key
+web/.surge/
+web/demo.mp4
+video/*.mp4

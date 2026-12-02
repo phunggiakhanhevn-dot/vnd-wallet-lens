@@ -20,13 +20,13 @@ const c = await classify(sol, addr);
 const fmt = (x) => (x == null ? '—' : '$' + (x >= 1 ? x.toLocaleString('en-US', { maximumFractionDigits: 2 }) : x.toPrecision(3)));
 if (c.kind === 'token') {
   const r = await checkToken({ cg, sol, mint: addr, progress });
-  if (asJson) { console.log(JSON.stringify(r, null, 1)); process.exit(0); }
+  if (asJson) { await new Promise((ok) => process.stdout.write(JSON.stringify(r, null, 1) + '\n', ok)); process.exit(0); }
   const m = r.row.market;
   console.log(`\n${m?.name || addr} (${m?.symbol || '?'}) → ${r.row.check.level.toUpperCase()}  price ${fmt(m?.priceUsd)}  liquidity ${fmt(m?.liquidityUsd)}`);
   for (const f of r.row.check.flags) console.log(`  [${f.level}] ${f.code} ${JSON.stringify(f.vars)}`);
 } else if (c.kind === 'wallet') {
   const r = await checkWallet({ cg, sol, owner: addr, progress });
-  if (asJson) { console.log(JSON.stringify(r, null, 1)); process.exit(0); }
+  if (asJson) { await new Promise((ok) => process.stdout.write(JSON.stringify(r, null, 1) + '\n', ok)); process.exit(0); }
   console.log(`\nWallet ${addr}: total ${fmt(r.totalUsd)} (CoinGecko mode: ${mode})`);
   console.log(`  green ${fmt(r.byLevel.green)} | yellow ${fmt(r.byLevel.yellow)} | red ${fmt(r.byLevel.red)} | unpriced tokens ${r.unpriced}`);
   console.log(`  empty token accounts: ${r.emptyAccounts.length} (rent locked ${r.rentSol.toFixed(5)} SOL ≈ ${fmt(r.rentUsd)})`);

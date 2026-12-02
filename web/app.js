@@ -6,7 +6,7 @@ const params = new URLSearchParams(location.search);
 const store = { get: (k, d) => localStorage.getItem('tg_' + k) ?? d, set: (k, v) => localStorage.setItem('tg_' + k, v) };
 let lang = params.get('lang') || store.get('lang', (navigator.language || 'en').startsWith('vi') ? 'vi' : 'en');
 let cur = params.get('cur') || store.get('cur', 'vnd');
-let last = null; let calls = []; let proxyInfo = null;
+let last = null; let calls = []; const memo = new Map(); let proxyInfo = null; // memo: address → { at, result } (5-minute in-page cache)
 const CURS = ['vnd', 'usd', 'eur', 'gbp', 'jpy', 'krw', 'cny', 'inr', 'idr', 'thb', 'php', 'myr', 'sgd', 'ngn', 'brl', 'try', 'luong', 'xau'];
 
 const t = (k, vars = {}) => (T[lang][k] ?? T.en[k] ?? k).replace(/\{(\w+)\}/g, (_, v) => vars[v] ?? '');
@@ -73,11 +73,13 @@ async function run(address) {
   $('#addr').value = address; $('#go').disabled = true;
   const { cg, sol } = clients();
   try {
+    const hit = memo.get(address);
+    if (hit && Date.now() - hit.at < 300000) { last = hit.result; render(); return; }
     progress('rpc');
     const c = await classify(sol, address);
     if (c.kind === 'other') throw new Error(t('err_other'));
     last = c.kind === 'token' ? await checkToken({ cg, sol, mint: address, progress }) : await checkWallet({ cg, sol, owner: address, progress });
-    last.cg = cg;
+    last.cg = cg; memo.set(address, { at: Date.now(), result: last });
     render();
   } catch (e) { $('#err').textContent = /Solana RPC/.test(e.message) ? `${e.message}. ${t('err_rpc')}` : e.message; $('#err').hidden = false; }
   finally { $('#status').hidden = true; $('#go').disabled = false; }
