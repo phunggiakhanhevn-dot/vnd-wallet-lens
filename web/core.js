@@ -6,6 +6,8 @@ export const SOL_MINT = 'So11111111111111111111111111111111111111112';
 export const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 export const TOKEN_2022 = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 export const DEFAULT_RPC = 'https://api.mainnet-beta.solana.com';
+// Browser-friendly public RPC (CORS ok) for non-indexed reads; wallet scans need DEFAULT_RPC server-side or a keyed RPC.
+export const BROWSER_RPC = 'https://solana.api.pocket.network';
 export const OZT_PER_LUONG = 37.5 / 31.1034768; // 1 lượng (tael) = 37.5 g; 1 troy oz = 31.1034768 g
 
 export const isAddress = (s) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test((s || '').trim());
@@ -189,6 +191,16 @@ export async function getTopHolder(cg, mint) {
   return { pct: num(h[0].percentage), label: h[0].label, address: h[0].address, top5: h.reduce((s, x) => s + (num(x.percentage) || 0), 0) };
 }
 
+// Analyst plan and above: realized/unrealized PnL per token for a wallet (CoinGecko onchain wallets).
+export async function getWalletPnl(cg, owner) {
+  const j = await cg.get(`/onchain/wallets/${owner}/pnl`, { networks: 'solana', sort: 'unrealized_pnl_usd_desc', per_page: '300' }, { optional: true });
+  const a = j?.data?.attributes; if (!a) return null;
+  const byMint = {};
+  for (const t of a.token_stats || []) byMint[t.address] = { realizedUsd: num(t.realized_pnl_usd), unrealizedUsd: num(t.unrealized_pnl_usd),
+    avgBuyUsd: num(t.average_buy_price_usd), buys: t.total_buy_count, sells: t.total_sell_count, boughtUsd: num(t.total_buy_usd), soldUsd: num(t.total_sell_usd) };
+  return { realizedUsd: num(a.total_realized_pnl_usd), unrealizedUsd: num(a.total_unrealized_pnl_usd), tokensTraded: a.total_tokens, byMint };
+}
+
 export async function getSolPrice(cg) {
   const j = await cg.get('/simple/price', { ids: 'solana', vs_currencies: 'usd', include_24hr_change: 'true' });
   return { usd: j.solana.usd, change24h: j.solana.usd_24h_change };
@@ -264,6 +276,8 @@ export async function checkWallet({ cg, sol, owner, maxInfo = 12, progress = () 
     onchain: null, valueUsd: (h.solLamports / 1e9) * solPx.usd });
   rows.sort((a, b) => (b.valueUsd ?? -1) - (a.valueUsd ?? -1));
   // deeper per-token checks for the biggest priced holdings (rate-limit friendly)
+  let pnl = null;
+  if (cg.paid) { progress('pnl'); pnl = await getWalletPnl(cg, owner); if (pnl) for (const r of rows) r.pnl = pnl.byMint[r.native ? '11111111111111111111111111111111' : r.mint] || null; }
   const deep = rows.filter((r) => !r.native && r.valueUsd != null).slice(0, maxInfo);
   let i = 0;
   for (const r of deep) {
@@ -282,7 +296,7 @@ export async function checkWallet({ cg, sol, owner, maxInfo = 12, progress = () 
   for (const r of rows) r.sellable = sellable(r);
   const rentLamports = h.emptyAccounts.reduce((s, e) => s + e.lamports, 0);
   const unpriced = rows.filter((r) => r.valueUsd == null).length;
-  return { kind: 'wallet', owner, rows, fx, solPx, totalUsd, sellableUsd, byLevel, emptyAccounts: h.emptyAccounts, rentSol: rentLamports / 1e9,
+  return { kind: 'wallet', owner, rows, fx, solPx, totalUsd, sellableUsd, pnl: pnl && { realizedUsd: pnl.realizedUsd, unrealizedUsd: pnl.unrealizedUsd, tokensTraded: pnl.tokensTraded }, byLevel, emptyAccounts: h.emptyAccounts, rentSol: rentLamports / 1e9,
     rentUsd: (rentLamports / 1e9) * solPx.usd, unpriced, deepChecked: deep.length, at: new Date().toISOString() };
 }
 

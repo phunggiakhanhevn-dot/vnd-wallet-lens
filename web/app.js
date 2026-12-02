@@ -1,5 +1,5 @@
 import { T } from './i18n.js';
-import { makeCoinGecko, makeSolana, classify, checkWallet, checkToken, whatIf, getTokenInfo, getTopHolder, assess, getTrending, isAddress, DEFAULT_RPC } from './core.js';
+import { makeCoinGecko, makeSolana, classify, checkWallet, checkToken, whatIf, getTokenInfo, getTopHolder, assess, getTrending, isAddress, DEFAULT_RPC, BROWSER_RPC } from './core.js';
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -21,6 +21,7 @@ function money(usd, opts = {}, c = cur) {
   catch { return `${v.toFixed(2)} ${cur.toUpperCase()}`; }
 }
 const alt = (x) => [cur !== 'usd' ? '≈ ' + money(x, {}, 'usd') : '', cur !== 'luong' ? '≈ ' + money(x, {}, 'luong') + (lang === 'vi' ? ' vàng (giá thế giới)' : ' of gold (world price)') : ''].filter(Boolean).join(' · ');
+const signed = (x) => (x == null ? '—' : (x >= 0 ? '+' : '−') + money(Math.abs(x)));
 const usd = (x) => (x == null ? '—' : '$' + (x >= 1 ? Math.round(x).toLocaleString('en-US') : x.toPrecision(3)));
 const amt = (x) => (x >= 1e9 ? (x / 1e9).toLocaleString(lang, { maximumFractionDigits: 2 }) + 'B' : x >= 1e6 ? (x / 1e6).toLocaleString(lang, { maximumFractionDigits: 2 }) + 'M' : x.toLocaleString(lang, { maximumFractionDigits: x < 1 ? 6 : 2 }));
 
@@ -46,8 +47,8 @@ function applyStatic() {
 function settings() {
   const mode = store.get('mode', proxyInfo ? 'proxy' : 'public');
   const key = store.get('key', '');
-  const proxyBase = params.get('proxy') || '';
-  return { mode, key, rpc: store.get('rpc', proxyInfo?.rpc || DEFAULT_RPC), proxyBase };
+  const proxyBase = params.get('proxy') || window.VWL?.proxy || '';
+  return { mode, key, rpc: store.get('rpc', BROWSER_RPC), proxyBase };
 }
 function clients() {
   const s = settings(); calls = [];
@@ -78,7 +79,7 @@ async function run(address) {
     last = c.kind === 'token' ? await checkToken({ cg, sol, mint: address, progress }) : await checkWallet({ cg, sol, owner: address, progress });
     last.cg = cg;
     render();
-  } catch (e) { $('#err').textContent = e.message; $('#err').hidden = false; }
+  } catch (e) { $('#err').textContent = /Solana RPC/.test(e.message) ? `${e.message}. ${t('err_rpc')}` : e.message; $('#err').hidden = false; }
   finally { $('#status').hidden = true; $('#go').disabled = false; }
 }
 
@@ -105,6 +106,7 @@ function renderWallet(r) {
     <div class="label">${t('health')}</div>
     <div class="bar">${bar}</div>
     <div class="legend">${dot('green')} ${t('g')} ${counts.green} · ${dot('yellow')} ${t('y')} ${counts.yellow} · ${dot('red')} ${t('r')} ${counts.red} · ${dot('grey')} ${t('grey')} ${counts.grey}</div>
+    ${r.pnl ? `<div class="pnl"><span class="label">${t('pnlTitle')}</span> ${t('pnlRealized')} <b class="${r.pnl.realizedUsd >= 0 ? 'up' : 'down'}">${signed(r.pnl.realizedUsd)}</b> · ${t('pnlUnrealized')} <b class="${(r.pnl.unrealizedUsd || 0) >= 0 ? 'up' : 'down'}">${signed(r.pnl.unrealizedUsd)}</b> <span class="muted small">(${t('pnlTokens', { n: r.pnl.tokensTraded })})</span></div>` : ''}
     ${r.unpriced ? `<p class="callout">⚠️ ${t('unpriced', { n: r.unpriced })}</p>` : ''}
     ${r.emptyAccounts.length ? `<p class="callout ok">♻️ ${t('rent', { n: r.emptyAccounts.length, sol: r.rentSol.toFixed(4), fiat: money(r.rentUsd) })}</p>` : ''}
   </div>
@@ -139,6 +141,8 @@ function facts(x) {
   const f = [[t('price'), money(m.priceUsd)], [t('liquidity'), m.liquidityUsd != null ? money(m.liquidityUsd, C) : '—'], [t('vol24'), m.volume24hUsd != null ? money(m.volume24hUsd, C) : '—'],
     [t('mcap'), m.marketCapUsd || m.fdvUsd ? money(m.marketCapUsd || m.fdvUsd, C) : '—']];
   if (age != null) f.push([t('poolAge'), age >= 1 ? t('days', { n: Math.floor(age) }) : t('hours', { n: Math.max(1, Math.round(age * 24)) })]);
+  if (x.pnl?.avgBuyUsd) f.push([t('avgBuy'), money(x.pnl.avgBuyUsd)]);
+  if (x.pnl?.unrealizedUsd != null) f.push([t('pnlUnrealized'), `<span class="${x.pnl.unrealizedUsd >= 0 ? 'up' : 'down'}">${signed(x.pnl.unrealizedUsd)}</span>`]);
   if (x.info?.holders != null) f.push([t('holders'), x.info.holders.toLocaleString(lang)]);
   if (x.info?.top10 != null) f.push([t('top10'), x.info.top10.toFixed(1) + '%']);
   const links = x.native ? `<a href="https://www.coingecko.com/en/coins/solana" target="_blank" rel="noopener">CoinGecko ↗</a>` :
@@ -203,10 +207,10 @@ $('#phantom').addEventListener('click', async () => {
   try { const r = await p.connect(); run(r.publicKey.toString()); } catch (e) { $('#err').textContent = e.message; $('#err').hidden = false; }
 });
 $('#gear').addEventListener('click', () => { const s = settings(); $('#mode').value = s.mode; $('#key').value = s.key; $('#rpc').value = s.rpc; $('#settings').showModal(); });
-$('#save').addEventListener('click', () => { store.set('mode', $('#mode').value); store.set('key', $('#key').value.trim()); store.set('rpc', $('#rpc').value.trim() || DEFAULT_RPC); });
+$('#save').addEventListener('click', () => { store.set('mode', $('#mode').value); store.set('key', $('#key').value.trim()); store.set('rpc', $('#rpc').value.trim() || BROWSER_RPC); });
 
 (async () => {
-  try { const r = await fetch((params.get('proxy') || '') + '/api/config'); if (r.ok && (r.headers.get('content-type') || '').includes('json')) proxyInfo = await r.json(); } catch {}
+  try { const r = await fetch((params.get('proxy') || window.VWL?.proxy || '') + '/api/config'); if (r.ok && (r.headers.get('content-type') || '').includes('json')) proxyInfo = await r.json(); } catch {}
   applyStatic();
   const a = params.get('a'); if (a) run(a);
   loadTrending();
